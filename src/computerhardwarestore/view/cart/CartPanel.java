@@ -119,7 +119,9 @@ public class CartPanel extends JPanel implements Refreshable {
         card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel img = new JLabel(ImageLoader.load(item.getImagePath(), 90, 80), SwingConstants.CENTER);
+        JLabel img = new JLabel();
+        img.setHorizontalAlignment(SwingConstants.CENTER);
+        img.setIcon(ImageLoader.load(item.getImagePath(), 90, 80, img));
         img.setOpaque(true);
         img.setBackground(new java.awt.Color(0xFAF7F2));
         img.setPreferredSize(new Dimension(96, 86));

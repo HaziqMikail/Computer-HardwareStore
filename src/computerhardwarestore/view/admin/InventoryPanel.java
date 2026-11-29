@@ -267,7 +267,7 @@ public class InventoryPanel extends JPanel implements Refreshable {
 
     private void setImage(String path) {
         imagePath.setText(path);
-        preview.setIcon(ImageLoader.load(path, 200, 120));
+        preview.setIcon(ImageLoader.load(path, 200, 120, preview));
     }
 
     private void save() {

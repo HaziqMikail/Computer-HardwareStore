@@ -52,7 +52,9 @@ public final class ProductDialog {
         root.setBackground(Color.WHITE);
         root.setBorder(BorderFactory.createEmptyBorder(22, 22, 22, 22));
 
-        JLabel img = new JLabel(ImageLoader.load(p.getImagePath(), 280, 240), SwingConstants.CENTER);
+        JLabel img = new JLabel();
+        img.setHorizontalAlignment(SwingConstants.CENTER);
+        img.setIcon(ImageLoader.load(p.getImagePath(), 280, 240, img));
         img.setOpaque(true);
         img.setBackground(new Color(0xFAF7F2));
         img.setPreferredSize(new Dimension(280, 240));

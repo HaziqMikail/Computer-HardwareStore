@@ -91,7 +91,7 @@ public final class DatabaseManager {
                     + "price NUMERIC(10,2) NOT NULL CHECK (price >= 0),"
                     + "stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),"
                     + "specs TEXT NOT NULL DEFAULT '',"
-                    + "image_path VARCHAR(255) NOT NULL DEFAULT '')");
+                    + "image_path TEXT NOT NULL DEFAULT '')");
             st.executeUpdate("CREATE TABLE IF NOT EXISTS orders ("
                     + "id SERIAL PRIMARY KEY,"
                     + "user_id INTEGER NOT NULL REFERENCES users(id),"

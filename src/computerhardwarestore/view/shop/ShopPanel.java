@@ -227,7 +227,9 @@ public class ShopPanel extends JPanel implements Refreshable {
         Card card = new Card(new BorderLayout(0, 8)).pad(12, 12, 12, 12);
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-        JLabel img = new JLabel(ImageLoader.load(p.getImagePath(), 220, 150), SwingConstants.CENTER);
+        JLabel img = new JLabel();
+        img.setHorizontalAlignment(SwingConstants.CENTER);
+        img.setIcon(ImageLoader.load(p.getImagePath(), 220, 150, img));
         img.setOpaque(true);
         img.setBackground(new Color(0xFAF7F2));
         card.add(img, BorderLayout.NORTH);

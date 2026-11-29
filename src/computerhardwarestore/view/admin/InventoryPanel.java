@@ -19,6 +19,8 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.LayoutManager;
+import java.awt.Rectangle;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,16 +34,25 @@ import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
-/** Admin inventory: product table with a side form to add, edit, delete, change price/stock and pick an image. */
+/**
+ * Admin inventory panel: product table with a responsive side form to add, edit, delete,
+ * change price/stock, and pick local files or web image links.
+ * Form layout is designed to fit all screen resolutions without horizontal scrolling.
+ */
 public class InventoryPanel extends JPanel implements Refreshable {
     private final AppContext ctx;
     private final DefaultTableModel model = new DefaultTableModel(
@@ -52,17 +63,26 @@ public class InventoryPanel extends JPanel implements Refreshable {
     private final JTextField search = new JTextField();
     private List<Product> products = new ArrayList<>();
 
-    private final JTextField name = new JTextField();
-    private final JComboBox<String> category = new JComboBox<>();
-    private final JTextField price = new JTextField();
-    private final JTextField stock = new JTextField();
-    private final JTextArea specs = new JTextArea(3, 20);
-    private final JTextField imagePath = new JTextField();
+    private final JTextField name = createCompactField("Product name");
+    private final JComboBox<String> category = new JComboBox<>() {
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension d = super.getPreferredSize();
+            d.width = 10;
+            return d;
+        }
+    };
+    private final JTextField price = createCompactField("0.00");
+    private final JTextField stock = createCompactField("0");
+    private final JTextArea specs = new JTextArea(3, 10);
+    private final JTextField imagePath = createCompactField("Paste image URL (https://...) or choose file");
     private final JLabel preview = new JLabel("", SwingConstants.CENTER);
     private final JLabel formTitle = Ui.h2("New product");
     private final JButton saveButton = Ui.primary("Add product");
     private final JButton deleteButton = Ui.danger("Delete");
+    private final JButton clearButton = Ui.secondary("Clear");
     private int editingId = 0;
+    private boolean updatingPreviewProgrammatically = false;
 
     public InventoryPanel(AppContext ctx) {
         super(new BorderLayout(Theme.GAP, 0));
@@ -82,87 +102,139 @@ public class InventoryPanel extends JPanel implements Refreshable {
                 BorderLayout.NORTH);
 
         JPanel body = Ui.transparent(new BorderLayout(0, 10));
-        search.putClientProperty("JTextField.placeholderText", "Search products...");
+        search.putClientProperty("JTextField.placeholderText", "Search products by name or category...");
         search.putClientProperty("JTextField.showClearButton", true);
+        search.setPreferredSize(new Dimension(10, 36));
         body.add(search, BorderLayout.NORTH);
+
         Ui.styleTable(table);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.getColumnModel().getColumn(0).setMaxWidth(50);
-        table.getColumnModel().getColumn(1).setPreferredWidth(240);
+        table.getColumnModel().getColumn(0).setMaxWidth(55);
+        table.getColumnModel().getColumn(0).setPreferredWidth(45);
+        table.getColumnModel().getColumn(1).setPreferredWidth(190);
+        table.getColumnModel().getColumn(2).setPreferredWidth(110);
+        table.getColumnModel().getColumn(3).setPreferredWidth(85);
         table.getColumnModel().getColumn(3).setCellRenderer(aligned(SwingConstants.RIGHT));
         table.getColumnModel().getColumn(4).setCellRenderer(new StockRenderer());
-        table.getColumnModel().getColumn(4).setMaxWidth(90);
+        table.getColumnModel().getColumn(4).setMaxWidth(80);
+        table.getColumnModel().getColumn(4).setPreferredWidth(65);
+
         table.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && table.getSelectedRow() >= 0) {
+            if (!e.getValueIsAdjusting() && table.getSelectedRow() >= 0 && table.getSelectedRow() < products.size()) {
                 edit(products.get(table.getSelectedRow()));
             }
         });
+
         Card tableCard = new Card(new BorderLayout()).pad(6, 6, 6, 6);
         tableCard.add(Ui.scroll(table), BorderLayout.CENTER);
         body.add(tableCard, BorderLayout.CENTER);
         left.add(body, BorderLayout.CENTER);
+
         add(left, BorderLayout.CENTER);
         add(buildForm(), BorderLayout.EAST);
 
-        search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { reloadList(); }
-            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { reloadList(); }
-            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { reloadList(); }
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { reloadList(); }
+            @Override public void removeUpdate(DocumentEvent e) { reloadList(); }
+            @Override public void changedUpdate(DocumentEvent e) { reloadList(); }
         });
         category.setEditable(true);
     }
 
     private JPanel buildForm() {
-        Card form = new Card(new BorderLayout(0, 12)).pad(18, 20, 18, 20);
-        form.setPreferredSize(new Dimension(370, 10));
-        form.add(formTitle, BorderLayout.NORTH);
+        Card form = new Card(new BorderLayout(0, 10)).pad(14, 16, 14, 16);
+        form.setPreferredSize(new Dimension(340, 10));
 
-        JPanel fields = Ui.transparent(new GridBagLayout());
+        JPanel headerRow = Ui.transparent(new BorderLayout());
+        headerRow.add(formTitle, BorderLayout.WEST);
+        clearButton.putClientProperty("FlatLaf.style", "margin: 4,10,4,10");
+        clearButton.addActionListener(e -> clearForm());
+        headerRow.add(clearButton, BorderLayout.EAST);
+        form.add(headerRow, BorderLayout.NORTH);
+
+        ScrollablePanel fields = new ScrollablePanel(new GridBagLayout());
         GridBagConstraints g = new GridBagConstraints();
         g.gridx = 0;
-        g.weightx = 1;
+        g.weightx = 1.0;
         g.fill = GridBagConstraints.HORIZONTAL;
-        g.insets = new Insets(0, 0, 10, 0);
+        g.insets = new Insets(0, 0, 8, 0);
+
         int y = 0;
         y = field(fields, g, y, "Name", name);
         y = field(fields, g, y, "Category", category);
-        JPanel two = Ui.transparent(new GridLayout(1, 2, 10, 0));
+
+        JPanel two = Ui.transparent(new GridLayout(1, 2, 8, 0));
         two.add(labelled("Price (RM)", price));
         two.add(labelled("Stock", stock));
         g.gridy = y++;
         fields.add(two, g);
+
         specs.setLineWrap(true);
         specs.setWrapStyleWord(true);
         specs.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        javax.swing.JScrollPane specScroll = new javax.swing.JScrollPane(specs);
-        specScroll.setPreferredSize(new Dimension(10, 70));
-        y = field(fields, g, y, "Specs (separate with commas)", specScroll);
+        JScrollPane specScroll = new JScrollPane(specs);
+        specScroll.setPreferredSize(new Dimension(10, 60));
+        specScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        y = field(fields, g, y, "Specs (comma separated)", specScroll);
 
-        JPanel imgRow = Ui.transparent(new BorderLayout(8, 0));
-        imagePath.setEditable(false);
-        JButton browse = Ui.secondary("Choose...");
+        JPanel imgRow = Ui.transparent(new BorderLayout(6, 0));
+        JButton browse = Ui.secondary("Browse...");
+        browse.setToolTipText("Choose local image file");
         imgRow.add(imagePath, BorderLayout.CENTER);
         imgRow.add(browse, BorderLayout.EAST);
-        y = field(fields, g, y, "Image", imgRow);
+        y = field(fields, g, y, "Image (URL or local path)", imgRow);
         browse.addActionListener(e -> chooseImage());
+
+        imagePath.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { onImagePathTyped(); }
+            @Override public void removeUpdate(DocumentEvent e) { onImagePathTyped(); }
+            @Override public void changedUpdate(DocumentEvent e) { onImagePathTyped(); }
+        });
 
         preview.setOpaque(true);
         preview.setBackground(new Color(0xFAF7F2));
-        preview.setPreferredSize(new Dimension(10, 130));
+        preview.setBorder(BorderFactory.createLineBorder(new Color(0xE2DBD2), 1));
+        preview.setPreferredSize(new Dimension(10, 105));
         g.gridy = y++;
         fields.add(preview, g);
-        form.add(Ui.scroll(fields), BorderLayout.CENTER);
 
-        JButton save = saveButton;
-        JButton delete = deleteButton;
-        JPanel buttons = Ui.transparent(new GridLayout(1, 2, 10, 0));
-        buttons.add(save);
-        buttons.add(delete);
+        JScrollPane scroll = Ui.scroll(fields);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        form.add(scroll, BorderLayout.CENTER);
+
+        JPanel buttons = Ui.transparent(new GridLayout(1, 2, 8, 0));
+        buttons.add(saveButton);
+        buttons.add(deleteButton);
         form.add(buttons, BorderLayout.SOUTH);
-        save.addActionListener(e -> save());
-        delete.addActionListener(e -> delete());
+
+        saveButton.addActionListener(e -> save());
+        deleteButton.addActionListener(e -> delete());
         clearForm();
         return form;
+    }
+
+    private void onImagePathTyped() {
+        if (updatingPreviewProgrammatically) return;
+        String path = imagePath.getText().trim();
+        preview.setIcon(ImageLoader.load(path, 190, 100, preview));
+    }
+
+    private static JTextField createCompactField(String placeholder) {
+        JTextField tf = new JTextField() {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension d = super.getPreferredSize();
+                d.width = 10;
+                return d;
+            }
+        };
+        tf.putClientProperty("JTextField.placeholderText", placeholder);
+        tf.putClientProperty("JTextField.showClearButton", true);
+        tf.setPreferredSize(new Dimension(10, 36));
+        tf.setMinimumSize(new Dimension(10, 36));
+        return tf;
     }
 
     private static int field(JPanel p, GridBagConstraints g, int y, String label, Component c) {
@@ -172,7 +244,7 @@ public class InventoryPanel extends JPanel implements Refreshable {
     }
 
     private static JPanel labelled(String label, Component c) {
-        JPanel p = Ui.transparent(new BorderLayout(0, 4));
+        JPanel p = Ui.transparent(new BorderLayout(0, 3));
         p.add(Ui.muted(label), BorderLayout.NORTH);
         p.add(c, BorderLayout.CENTER);
         return p;
@@ -223,14 +295,14 @@ public class InventoryPanel extends JPanel implements Refreshable {
         }
         model.setRowCount(0);
         for (Product p : products) {
-            model.addRow(new Object[]{p.getId(), p.getName(), p.getCategory(), Formats.money(p.getPrice()),
-                    p.getStock()});
+            model.addRow(new Object[]{p.getId(), p.getName(), p.getCategory(),
+                    Formats.money(p.getPrice()), p.getStock()});
         }
     }
 
     private void edit(Product p) {
         editingId = p.getId();
-        formTitle.setText("Edit product #" + p.getId());
+        formTitle.setText("Edit #" + p.getId());
         name.setText(p.getName());
         category.setSelectedItem(p.getCategory());
         price.setText(p.getPrice().toPlainString());
@@ -240,7 +312,6 @@ public class InventoryPanel extends JPanel implements Refreshable {
         updateMode();
     }
 
-    /** The button text and Delete state always say whether the form will add a new product or edit one. */
     private void updateMode() {
         saveButton.setText(editingId == 0 ? "Add product" : "Save changes");
         deleteButton.setEnabled(editingId != 0);
@@ -266,8 +337,13 @@ public class InventoryPanel extends JPanel implements Refreshable {
     }
 
     private void setImage(String path) {
-        imagePath.setText(path);
-        preview.setIcon(ImageLoader.load(path, 200, 120, preview));
+        updatingPreviewProgrammatically = true;
+        try {
+            imagePath.setText(path == null ? "" : path);
+            preview.setIcon(ImageLoader.load(path, 190, 100, preview));
+        } finally {
+            updatingPreviewProgrammatically = false;
+        }
     }
 
     private void save() {
@@ -300,10 +376,9 @@ public class InventoryPanel extends JPanel implements Refreshable {
         }
     }
 
-    /** Copies the chosen picture into ./product-images so the app keeps working if the original is moved. */
     private void chooseImage() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("Images (png, jpg, jpeg, gif)", "png", "jpg", "jpeg", "gif"));
+        chooser.setFileFilter(new FileNameExtensionFilter("Images (png, jpg, jpeg, gif, webp)", "png", "jpg", "jpeg", "gif", "webp"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File src = chooser.getSelectedFile();
         try {
@@ -318,5 +393,22 @@ public class InventoryPanel extends JPanel implements Refreshable {
         } catch (IOException ex) {
             Dialogs.warn(this, "Could not use that image: " + ex.getMessage());
         }
+    }
+
+    /**
+     * Scrollable panel that strictly tracks the viewport width so the form NEVER triggers
+     * a horizontal scrollbar.
+     */
+    private static class ScrollablePanel extends JPanel implements Scrollable {
+        ScrollablePanel(LayoutManager layout) {
+            super(layout);
+            setOpaque(false);
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) { return 16; }
+        @Override public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) { return 48; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }

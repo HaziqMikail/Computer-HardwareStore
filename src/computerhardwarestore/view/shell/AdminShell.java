@@ -46,7 +46,7 @@ public class AdminShell extends JPanel implements Shell, Navigator {
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
         side.setBackground(Theme.ESPRESSO);
         side.setBorder(BorderFactory.createEmptyBorder(20, 14, 16, 14));
-        side.setPreferredSize(new Dimension(260, 10));
+        side.setPreferredSize(new Dimension(230, 10));
 
         JPanel brand = Ui.transparent(new BorderLayout(10, 0));
         java.net.URL logo = AdminShell.class.getClassLoader().getResource("images/back5.png");

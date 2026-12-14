@@ -78,11 +78,6 @@ public class CheckoutPanel extends JPanel implements Refreshable {
 
         JPanel top = Ui.transparent(new BorderLayout());
         top.add(new StepBar(1), BorderLayout.NORTH);
-        top.add(new PageHeader("Payment", "Choose how you would like to pay."), BorderLayout.CENTER);
-        add(top, BorderLayout.NORTH);
-
-        JPanel top = Ui.transparent(new BorderLayout());
-        top.add(new StepBar(1), BorderLayout.NORTH);
         top.add(header, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
 

@@ -71,3 +71,7 @@ classes are chosen in one place (`AppContext`).
 
 ## Author
 Mikail - Diploma in Software Engineering, German Malaysian Institute
+
+## to run
+
+.\run.ps1   
